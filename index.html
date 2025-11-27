@@ -218,8 +218,8 @@ function deleteGeofence(id) {
   if (div) div.remove();
 }
 
-// ---- Generate shareable link ----
-function generateShareLink() {
+// ---- Generate shareable link using API (short link) ----
+async function generateShareLink() {
   var arr = [];
   for (var id in geofences) {
     var g = geofences[id];
@@ -227,7 +227,8 @@ function generateShareLink() {
       lat: g.lat,
       lon: g.lon,
       label: g.label,
-      radiusKm: g.radiusKm
+      radiusKm: g.radiusKm,
+      color: g.color
     });
   }
 
@@ -236,34 +237,35 @@ function generateShareLink() {
     return;
   }
 
-  var encoded = encodeData(arr);
-  var url = window.location.origin + window.location.pathname + "?data=" + encoded;
-
-  document.getElementById("share-url").value = url;
-}
-
-// ---- Load from URL if ?data= is present ----
-function loadFromURL() {
-  var dataParam = getURLParam("data");
-  if (!dataParam) return;
+  var textarea = document.getElementById("share-url");
+  textarea.value = "Saving to cloud...";
 
   try {
-    var arr = decodeData(dataParam);
-    if (!Array.isArray(arr)) return;
-
-    var bounds = [];
-    arr.forEach(function(g) {
-      createGeofence(g.lat, g.lon, g.label || "Geofence", g.radiusKm || 1, false);
-      bounds.push([g.lat, g.lon]);
+    var response = await fetch("/.netlify/functions/saveGeofence", {
+      method: "POST",
+      body: JSON.stringify(arr)
     });
 
-    if (bounds.length > 0) {
-      map.fitBounds(bounds);
+    if (!response.ok) {
+      throw new Error("Server error: " + response.status);
     }
-  } catch (e) {
-    console.error("Failed to load geofences from URL:", e);
+
+    var result = await response.json();
+
+    var shortUrl =
+      window.location.origin +
+      window.location.pathname +
+      "?id=" +
+      encodeURIComponent(result.id);
+
+    textarea.value = shortUrl;
+  } catch (err) {
+    console.error(err);
+    alert("Failed to create share link");
+    textarea.value = "";
   }
 }
+
 
 // ---- On page load ----
 loadFromURL();
@@ -271,3 +273,4 @@ loadFromURL();
 
 </body>
 </html>
+
